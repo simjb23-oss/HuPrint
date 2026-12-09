@@ -1,0 +1,332 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#5FA800">
+<title>휴프린트 모바일</title>
+<!-- 휴프린트 모바일: 유다오(有道) 미니 프린터를 로그인 없이 휴대폰 블루투스로 바로 인쇄.
+     안드로이드 크롬(웹 블루투스)에서 https 주소로 열어야 한다. 인터넷으로 보내는 것은 없다(이 페이지 안에서 다 한다).
+     신호 정리는 공개 자료 lanyangyin/memobird-pocket-printer (MIT, 有道打印机 3.2.9 분석)를 따랐다. -->
+<style>
+  :root { --g:#5FA800; --g2:#86C828; --bg:#F6FAF0; --line:#D6E6C4; --dark:#283020; --gray:#6E7864; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:"Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",sans-serif; background:var(--bg); color:var(--dark); }
+  header { background:linear-gradient(90deg,var(--g),var(--g2)); color:#fff; padding:18px 18px 14px; }
+  header h1 { margin:0; font-size:22px; }
+  header p { margin:4px 0 0; font-size:13px; opacity:.9; }
+  main { padding:12px; max-width:560px; margin:0 auto; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:12px; padding:14px; margin-bottom:12px; }
+  .card h2 { margin:0 0 10px; font-size:15px; color:var(--g); }
+  button { font:inherit; border-radius:10px; border:1px solid var(--line); background:#F0F6E8; color:var(--dark); padding:10px 14px; }
+  button.main { background:var(--g); border-color:var(--g); color:#fff; font-weight:bold; font-size:17px; width:100%; padding:14px; }
+  button:disabled { opacity:.5; }
+  .row { display:flex; gap:8px; align-items:center; margin-top:10px; }
+  .row label { min-width:70px; font-size:14px; }
+  .row input[type=range] { flex:1; accent-color:var(--g); }
+  .tabs { display:flex; gap:6px; margin-bottom:10px; }
+  .tabs button { flex:1; }
+  .tabs button.on { background:var(--g); color:#fff; border-color:var(--g); }
+  textarea { width:100%; height:120px; font:inherit; font-size:16px; padding:8px; border:1px solid var(--line); border-radius:8px; }
+  select { font:inherit; padding:6px; border-radius:8px; border:1px solid var(--line); }
+  .muted { color:var(--gray); font-size:13px; }
+  #state { margin-top:8px; font-size:14px; }
+  #msg { margin-top:8px; font-size:14px; min-height:20px; }
+  #msg.bad { color:#C8281E; }
+  progress { width:100%; height:8px; accent-color:var(--g); margin-top:10px; }
+  .paper { background:#E8ECE2; border-radius:12px; padding:14px; text-align:center; }
+  .paper canvas { background:#fff; width:100%; max-width:384px; image-rendering:pixelated; box-shadow:0 1px 8px rgba(0,0,0,.2); }
+  .warn { background:#FFF6E0; border:1px solid #F0D890; color:#7A5A00; border-radius:10px; padding:10px; font-size:13px; margin-bottom:12px; display:none; }
+  .hidden { display:none; }
+  .chk { display:flex; gap:14px; flex-wrap:wrap; margin-top:10px; font-size:14px; }
+  footer { text-align:center; padding:14px; font-size:12px; color:var(--gray); }
+  footer a { color:var(--g); }
+</style>
+</head>
+<body>
+<header>
+  <h1>휴프린트 모바일</h1>
+  <p>유다오(有道) 미니 프린터 · 로그인 없이 블루투스로 바로</p>
+</header>
+<main>
+  <div class="warn" id="noBle">이 브라우저는 웹 블루투스를 지원하지 않습니다. <b>안드로이드 크롬</b>으로 열어 주세요. (아이폰 사파리는 지원하지 않습니다)</div>
+
+  <div class="card">
+    <h2>1. 프린터</h2>
+    <div class="row" style="margin-top:0">
+      <button id="connBtn" style="flex:1">프린터 연결</button>
+      <button id="infoBtn" disabled>상태</button>
+    </div>
+    <div id="state" class="muted">프린터를 켜고 [프린터 연결]을 누르세요. 휴대폰의 有道打印机 앱은 꺼 두세요(한 번에 한 앱만 연결됩니다).</div>
+  </div>
+
+  <div class="card">
+    <h2>2. 내용</h2>
+    <div class="tabs"><button id="tabText" class="on">글</button><button id="tabPic">그림 · 사진</button></div>
+    <div id="paneText">
+      <textarea id="text">안녕하세요!
+휴프린트 모바일 시험 인쇄입니다.</textarea>
+      <div class="row"><label>글자 크기</label><input type="range" id="fsize" min="14" max="72" value="28"><span id="fsizeV" class="muted">28</span></div>
+      <div class="chk">
+        <label><input type="checkbox" id="bold" checked> 굵게</label>
+        <label><input type="checkbox" id="center"> 가운데</label>
+        <label><input type="checkbox" id="stamp"> 날짜 · 시각</label>
+      </div>
+    </div>
+    <div id="panePic" class="hidden">
+      <div class="row" style="margin-top:0">
+        <button id="pickBtn" style="flex:1">사진 고르기</button>
+        <button id="camBtn" style="flex:1">카메라로 찍기</button>
+      </div>
+      <input type="file" id="pick" accept="image/*" class="hidden">
+      <input type="file" id="cam" accept="image/*" capture="environment" class="hidden">
+      <div id="picName" class="muted" style="margin-top:8px">사진을 골라 주세요.</div>
+      <div class="row"><label>밝기</label><input type="range" id="bright" min="-80" max="80" value="0"></div>
+      <div class="chk">
+        <label><input type="checkbox" id="rotate" checked> 가로 사진은 세로로</label>
+        <label><input type="checkbox" id="dither" checked> 사진처럼(점 섞기)</label>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>3. 인쇄</h2>
+    <div class="row" style="margin-top:0">
+      <label>진하기</label>
+      <select id="density"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option><option>9</option><option selected>10</option></select>
+      <label style="min-width:auto;margin-left:12px">매수</label>
+      <select id="copies"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select>
+    </div>
+    <div class="muted" style="margin-top:6px">긴 그림이 중간에 끊기면 진하기를 5~6 으로 낮춰 보세요.</div>
+    <button class="main" id="printBtn" style="margin-top:12px">인쇄</button>
+    <progress id="bar" value="0" max="1"></progress>
+    <div id="msg"></div>
+  </div>
+
+  <div class="paper">
+    <div class="muted" id="size" style="margin-bottom:8px">미리보기</div>
+    <canvas id="pv" width="384" height="80"></canvas>
+  </div>
+</main>
+<footer>휴롬 사내용 · 인터넷으로 보내는 것 없음 · <a href="https://www.hurom.co.kr" target="_blank" rel="noopener">휴롬 공식몰</a><br>
+  신호 정리: memobird-pocket-printer (MIT)</footer>
+
+<script>
+'use strict';
+// ── 신호(프레임 · BMP · 점 섞기) ──
+const W = 384, MAX_ROWS = 1200, CHUNK = 1024, PREHEAT = 2048;
+const SVC = '0000ff00-0000-1000-8000-00805f9b34fb', WR = '0000ff02-0000-1000-8000-00805f9b34fb', NT = '0000ff01-0000-1000-8000-00805f9b34fb';
+
+function frame(cmd, payload) {
+  payload = payload || new Uint8Array(0);
+  const len = payload.length + 1, f = new Uint8Array(payload.length + 5);
+  f[0] = 0xAA; f[1] = len & 255; f[2] = len >> 8; f[3] = cmd; f.set(payload, 4);
+  let s = 0; for (let i = 1; i < f.length - 1; i++) s += f[i];
+  f[f.length - 1] = (0x56 - s) & 255; return f;
+}
+function tlv(tag, v) { const r = new Uint8Array(v.length + 3); r[0] = tag; r[1] = v.length & 255; r[2] = v.length >> 8; r.set(v, 3); return r; }
+function cat(...a) { const n = a.reduce((s, x) => s + x.length, 0), r = new Uint8Array(n); let o = 0; for (const x of a) { r.set(x, o); o += x.length; } return r; }
+const u16 = v => new Uint8Array([v & 255, (v >> 8) & 255]);
+const STATUS = frame(0x01);
+const densityFrame = d => frame(0x03, tlv(0x02, new Uint8Array([Math.max(1, Math.min(10, d))])));
+
+function rawToBmp(w, h, raw) {
+  const rowBytes = ((w + 31) >> 5) * 4, srcRb = (w + 7) >> 3, off = 62;
+  const out = new Uint8Array(off + rowBytes * h), dv = new DataView(out.buffer);
+  out[0] = 66; out[1] = 77; dv.setUint32(2, out.length, true); dv.setUint32(10, off, true);
+  dv.setUint32(14, 40, true); dv.setInt32(18, w, true); dv.setInt32(22, h, true); dv.setUint16(26, 1, true); dv.setUint16(28, 1, true);
+  dv.setUint32(34, rowBytes * h, true); dv.setInt32(38, 3780, true); dv.setInt32(42, 3780, true); dv.setUint32(46, 2, true); dv.setUint32(50, 2, true);
+  dv.setUint32(54, 0, true); dv.setUint32(58, 0x00FFFFFF, true);
+  for (let y = 0; y < h; y++) for (let i = 0; i < srcRb; i++) out[off + y * rowBytes + i] = raw[y * srcRb + i] ^ 255;
+  return out;
+}
+function chunkJob(data) {
+  const count = Math.max(1, Math.ceil(data.length / CHUNK)), fr = [];
+  for (let i = 0; i < count; i++) fr.push(frame(0x04, cat(tlv(0x0B, u16(count)), tlv(0x0C, u16(i + 1)), tlv(0x08, data.subarray(i * CHUNK, (i + 1) * CHUNK)))));
+  return fr;
+}
+function jobs(raw, h) {
+  const rb = W >> 3, out = [];
+  for (let y = 0; y < h; y += MAX_ROWS) { const rows = Math.min(MAX_ROWS, h - y); out.push(chunkJob(rawToBmp(W, rows, raw.subarray(y * rb, (y + rows) * rb)))); }
+  return out;
+}
+function dither(gray, h, fs) {
+  const rb = W >> 3, raw = new Uint8Array(rb * h);
+  if (!fs) { for (let i = 0; i < W * h; i++) if (gray[i] < 150) raw[(i / W | 0) * rb + ((i % W) >> 3)] |= 0x80 >> (i % W & 7); return raw; }
+  const g = Float32Array.from(gray);
+  for (let y = 0; y < h; y++) for (let x = 0; x < W; x++) {
+    const i = y * W + x, o = g[i], n = o < 128 ? 0 : 255, e = o - n;
+    if (!n) raw[y * rb + (x >> 3)] |= 0x80 >> (x & 7);
+    if (x + 1 < W) g[i + 1] += e * 7 / 16;
+    if (y + 1 < h) { if (x > 0) g[i + W - 1] += e * 3 / 16; g[i + W] += e * 5 / 16; if (x + 1 < W) g[i + W + 1] += e / 16; }
+  }
+  return raw;
+}
+function parse(f) {
+  if (f.length < 5 || f[0] !== 0xAA) return null;
+  const len = f[1] | (f[2] << 8), cmd = f[3], t = {};
+  let i = 4; const end = 3 + len;
+  while (i + 3 <= end) { const tag = f[i], l = f[i + 1] | (f[i + 2] << 8); if (i + 3 + l > end) break; t[tag] = f.subarray(i + 3, i + 3 + l); i += 3 + l; }
+  return { cmd, t };
+}
+
+// ── 블루투스 ──
+let dev = null, wr = null, rxBuf = [], frames = [], chunk = 20;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+function onNotify(e) {
+  const v = new Uint8Array(e.target.value.buffer);
+  for (const b of v) rxBuf.push(b);
+  while (rxBuf.length >= 5) {
+    if (rxBuf[0] !== 0xAA) { rxBuf.shift(); continue; }
+    const total = 3 + (rxBuf[1] | (rxBuf[2] << 8)) + 1;
+    if (rxBuf.length < total) break;
+    frames.push(Uint8Array.from(rxBuf.splice(0, total))); if (frames.length > 200) frames.shift();
+  }
+}
+async function connect() {
+  dev = await navigator.bluetooth.requestDevice({
+    filters: [{ services: [SVC] }, { namePrefix: 'YD' }, { namePrefix: 'MEMOBIRD' }, { namePrefix: 'GT' }, { namePrefix: 'G4' }],
+    optionalServices: [SVC]
+  });
+  dev.addEventListener('gattserverdisconnected', () => { wr = null; setState('연결이 끊겼습니다. 인쇄하면 다시 연결합니다.'); });
+  await openGatt();
+}
+async function openGatt() {
+  const srv = await dev.gatt.connect();
+  const s = await srv.getPrimaryService(SVC);
+  wr = await s.getCharacteristic(WR);
+  try { const n = await s.getCharacteristic(NT); await n.startNotifications(); n.addEventListener('characteristicvaluechanged', onNotify); } catch (e) {}
+  await sleep(600); frames = [];
+}
+async function write(bytes) {
+  for (let i = 0; i < bytes.length; i += chunk) {
+    const part = bytes.subarray(i, Math.min(i + chunk, bytes.length));
+    try { if (wr.properties.writeWithoutResponse) await wr.writeValueWithoutResponse(part); else await wr.writeValue(part); }
+    catch (e) { await wr.writeValue(part); }
+    if ((i / chunk) % 8 === 0) await sleep(4);
+  }
+}
+async function readStatus() {
+  for (let a = 0; a < 2; a++) {
+    const m = frames.length; await write(STATUS); await sleep(1200 + a * 400);
+    for (const f of frames.slice(m)) { const p = parse(f); if (p && (p.cmd === 1 || p.cmd === 2 || p.cmd === 10)) return p.t; }
+  }
+  return null;
+}
+async function sendJob(job, prog) {
+  await write(new Uint8Array(PREHEAT)); await sleep(120);
+  const mark = frames.length;
+  for (let i = 0; i < job.length; i++) { await write(job[i]); await sleep(30); prog((i + 1) / job.length); }
+  let ok = false; const end = Date.now() + 8000;
+  while (Date.now() < end) {
+    let total = -1, got = -1;
+    for (const f of frames.slice(mark)) { const p = parse(f); if (!p || p.cmd !== 4) continue; if (p.t[0x0B]) total = p.t[0x0B][0]; if (p.t[0x0C]) got = p.t[0x0C][0]; }
+    if (total === 0 && got > 0) { ok = null; break; }
+    if (total > 0 && got >= total) { ok = true; break; }
+    await sleep(60);
+  }
+  await sleep(150); await write(STATUS);   // 마무리(0x01 이면 연결 유지)
+  return ok;
+}
+function describe(t) {
+  if (!t) return '연결됨';
+  const p = ['연결됨: ' + (dev && dev.name || '프린터')];
+  if (t[4]) p.push('배터리 약 ' + Math.round(Math.max(0, Math.min(100, (t[4][0] * 0.05 - 3.4) / 0.7 * 100))) + '%');
+  if (t[6] && t[6][0]) p.push('⚠ 종이 없음');
+  return p.join(' · ');
+}
+
+// ── 화면 ──
+const $ = id => document.getElementById(id);
+let mode = 'text', img = null, raw = null, rawH = 0, busy = false;
+const setState = t => $('state').textContent = t;
+const say = (t, bad) => { $('msg').textContent = t; $('msg').className = bad ? 'bad' : ''; };
+
+function render() {
+  let gray, h, fs;
+  const c = document.createElement('canvas'), x = c.getContext('2d');
+  if (mode === 'pic') {
+    if (!img) { raw = null; $('size').textContent = '사진을 골라 주세요.'; return; }
+    let iw = img.naturalWidth, ih = img.naturalHeight, rot = $('rotate').checked && iw > ih * 1.15;
+    const sw = rot ? ih : iw, sh = rot ? iw : ih, k = W / sw; h = Math.max(1, Math.round(sh * k));
+    c.width = W; c.height = h; x.fillStyle = '#fff'; x.fillRect(0, 0, W, h);
+    x.save(); if (rot) { x.translate(W, 0); x.rotate(Math.PI / 2); x.drawImage(img, 0, 0, h, W); } else x.drawImage(img, 0, 0, W, h); x.restore();
+    fs = $('dither').checked;
+  } else {
+    let text = $('text').value; if ($('stamp').checked) text += '\n' + new Date().toLocaleString('ko-KR');
+    if (!text.trim()) { raw = null; $('size').textContent = '글을 써 주세요.'; return; }
+    const size = +$('fsize').value, font = ($('bold').checked ? 'bold ' : '') + size + 'px "Malgun Gothic","Noto Sans KR",sans-serif';
+    x.font = font; const lines = [];
+    for (const para of text.split('\n')) {
+      let cur = '';
+      for (const ch of para) { if (x.measureText(cur + ch).width > W - 8 && cur) { lines.push(cur); cur = ch; } else cur += ch; }
+      lines.push(cur);
+    }
+    const lh = Math.round(size * 1.3); h = lines.length * lh + 10;
+    c.width = W; c.height = h; x.fillStyle = '#fff'; x.fillRect(0, 0, W, h); x.fillStyle = '#000'; x.font = font; x.textBaseline = 'top';
+    lines.forEach((l, i) => { const lw = x.measureText(l).width; x.fillText(l, $('center').checked ? (W - lw) / 2 : 4, 5 + i * lh); });
+    fs = false;
+  }
+  const d = x.getImageData(0, 0, W, h).data, add = mode === 'pic' ? +$('bright').value : 0;
+  gray = new Uint8Array(W * h);
+  for (let i = 0; i < W * h; i++) gray[i] = Math.max(0, Math.min(255, (d[i * 4] * 299 + d[i * 4 + 1] * 587 + d[i * 4 + 2] * 114) / 1000 + add));
+  raw = dither(gray, h, fs); rawH = h;
+  const pv = $('pv'); pv.width = W; pv.height = h; const px = pv.getContext('2d'), id = px.createImageData(W, h);
+  for (let y = 0; y < h; y++) for (let xx = 0; xx < W; xx++) { const on = raw[y * 48 + (xx >> 3)] & (0x80 >> (xx & 7)), o = (y * W + xx) * 4, v = on ? 0 : 255; id.data[o] = id.data[o + 1] = id.data[o + 2] = v; id.data[o + 3] = 255; }
+  px.putImageData(id, 0, 0);
+  $('size').textContent = `미리보기 · ${W}×${h}점 · 종이 약 ${Math.round(h / 8 + 18)}mm`;
+}
+
+function loadFile(f) {
+  if (!f) return;
+  const u = URL.createObjectURL(f), im = new Image();
+  im.onload = () => { img = im; $('picName').textContent = f.name + ` (${im.naturalWidth}×${im.naturalHeight})`; render(); };
+  im.onerror = () => say('이 파일은 그림으로 열 수 없습니다.', true);
+  im.src = u;
+}
+
+$('tabText').onclick = () => { mode = 'text'; $('tabText').className = 'on'; $('tabPic').className = ''; $('paneText').classList.remove('hidden'); $('panePic').classList.add('hidden'); render(); };
+$('tabPic').onclick = () => { mode = 'pic'; $('tabPic').className = 'on'; $('tabText').className = ''; $('panePic').classList.remove('hidden'); $('paneText').classList.add('hidden'); render(); };
+['text', 'bold', 'center', 'stamp', 'bright', 'rotate', 'dither'].forEach(id => $(id).addEventListener('input', render));
+$('fsize').addEventListener('input', () => { $('fsizeV').textContent = $('fsize').value; render(); });
+$('pickBtn').onclick = () => $('pick').click(); $('camBtn').onclick = () => $('cam').click();
+$('pick').onchange = e => loadFile(e.target.files[0]); $('cam').onchange = e => loadFile(e.target.files[0]);
+
+$('connBtn').onclick = async () => {
+  if (busy) return; busy = true;
+  try { setState('프린터를 고르세요…'); await connect(); setState(describe(await readStatus())); $('infoBtn').disabled = false; }
+  catch (e) { setState(e.name === 'NotFoundError' ? '고르지 않았습니다. 프린터가 목록에 없으면 켜져 있는지, 有道打印机 앱이 꺼져 있는지 확인해 주세요.' : '연결 실패: ' + e.message); }
+  busy = false;
+};
+$('infoBtn').onclick = async () => { if (busy || !wr) return; busy = true; try { setState(describe(await readStatus())); } catch (e) { setState('읽기 실패: ' + e.message); } busy = false; };
+
+$('printBtn').onclick = async () => {
+  if (busy) return;
+  if (!raw) return say('인쇄할 내용이 없습니다.', true);
+  if (!dev) return say('먼저 [프린터 연결]을 눌러 주세요.', true);
+  busy = true; $('printBtn').disabled = true; $('bar').value = 0; say('보내는 중…');
+  try {
+    if (!wr || !dev.gatt.connected) await openGatt();
+    const t = await readStatus();
+    if (t && t[6] && t[6][0]) throw new Error('종이가 없습니다. 종이를 넣고 다시 인쇄해 주세요.');
+    const d = +$('density').value;
+    if (!t || !t[2] || t[2][0] !== d) { await write(densityFrame(d)); await sleep(300); }
+    const js = jobs(raw, rawH), copies = +$('copies').value, all = js.length * copies; let done = 0;
+    for (let c = 0; c < copies; c++) for (const j of js) {
+      const d0 = done, ok = await sendJob(j, p => $('bar').value = (d0 + p) / all);
+      if (ok === null) throw new Error('프린터가 인쇄를 멈췄습니다. 종이 · 덮개를 확인해 주세요.');
+      done++; await sleep(900);
+    }
+    const after = await readStatus(); setState(describe(after));
+    if (after && after[6] && after[6][0]) say('종이가 떨어졌습니다. 종이를 넣고 다시 인쇄해 주세요.', true);
+    else { $('bar').value = 1; say(copies > 1 ? copies + '장 인쇄를 보냈습니다.' : '인쇄를 보냈습니다.'); }
+  } catch (e) { say(e.message, true); $('bar').value = 0; }
+  busy = false; $('printBtn').disabled = false;
+};
+
+if (!navigator.bluetooth) { $('noBle').style.display = 'block'; $('connBtn').disabled = true; }
+if (location.protocol === 'file:') { $('noBle').style.display = 'block'; $('noBle').textContent = '파일로 연 상태에서는 블루투스가 막힙니다. https 주소로 열어 주세요.'; }
+render();
+</script>
+</body>
+</html>
