@@ -62,7 +62,7 @@
 
   <div class="card">
     <h2>2. 내용</h2>
-    <div class="tabs"><button id="tabText" class="on">글</button><button id="tabPic">그림 · 사진</button></div>
+    <div class="tabs"><button id="tabText" class="on">글</button><button id="tabList">목록</button><button id="tabPic">그림 · 사진</button></div>
     <div id="paneText">
       <textarea id="text">안녕하세요!
 휴프린트 모바일 시험 인쇄입니다.</textarea>
@@ -72,6 +72,18 @@
         <label><input type="checkbox" id="center"> 가운데</label>
         <label><input type="checkbox" id="stamp"> 날짜 · 시각</label>
       </div>
+    </div>
+    <div id="paneList" class="hidden">
+      <input id="listTitle" placeholder="제목 (예: 오늘 할 일)" style="width:100%;font:inherit;font-size:16px;padding:8px;border:1px solid var(--line);border-radius:8px;margin-bottom:8px">
+      <textarea id="listText" placeholder="한 줄에 하나씩 적어 주세요">회의 자료 챙기기
+거래처 전화
+택배 보내기</textarea>
+      <div class="row"><label>글자 크기</label><input type="range" id="listSize" min="18" max="56" value="30"><span id="listSizeV" class="muted">30</span></div>
+      <div class="chk">
+        <label><input type="radio" name="listMark" id="listBox" checked> 네모칸 □</label>
+        <label><input type="radio" name="listMark" id="listNum"> 번호 1. 2. 3.</label>
+      </div>
+      <div class="muted" style="margin-top:6px">원본 앱의 「清单(할 일·회의·일일)」을 한국어로 옮긴 것입니다. 로그인 없이 그대로 뽑힙니다.</div>
     </div>
     <div id="panePic" class="hidden">
       <div class="row" style="margin-top:0">
@@ -242,6 +254,20 @@ let mode = 'text', img = null, raw = null, rawH = 0, busy = false;
 const setState = t => $('state').textContent = t;
 const say = (t, bad) => { $('msg').textContent = t; $('msg').className = bad ? 'bad' : ''; };
 
+function layoutText(x, c, text, size, bold, center) {
+  const font = (bold ? 'bold ' : '') + size + 'px "Malgun Gothic","Noto Sans KR",sans-serif';
+  x.font = font; const lines = [];
+  for (const para of text.split('\n')) {
+    let cur = '';
+    for (const ch of para) { if (x.measureText(cur + ch).width > W - 8 && cur) { lines.push(cur); cur = ch; } else cur += ch; }
+    lines.push(cur);
+  }
+  const lh = Math.round(size * 1.3), h = lines.length * lh + 10;
+  c.width = W; c.height = h; x.fillStyle = '#fff'; x.fillRect(0, 0, W, h); x.fillStyle = '#000'; x.font = font; x.textBaseline = 'top';
+  lines.forEach((l, i) => { const lw = x.measureText(l).width; x.fillText(l, center ? (W - lw) / 2 : 4, 5 + i * lh); });
+  return h;
+}
+
 function render() {
   let gray, h, fs;
   const c = document.createElement('canvas'), x = c.getContext('2d');
@@ -252,19 +278,21 @@ function render() {
     c.width = W; c.height = h; x.fillStyle = '#fff'; x.fillRect(0, 0, W, h);
     x.save(); if (rot) { x.translate(W, 0); x.rotate(Math.PI / 2); x.drawImage(img, 0, 0, h, W); } else x.drawImage(img, 0, 0, W, h); x.restore();
     fs = $('dither').checked;
+  } else if (mode === 'list') {
+    const title = $('listTitle').value.trim(), num = $('listNum').checked;
+    let n = 0, body = '';
+    for (const it of $('listText').value.split('\n')) {
+      const t = it.replace(/\s+$/, ''); if (t === '') continue; n++;
+      body += (num ? n + '. ' : '□ ') + t + '\n';
+    }
+    if (!n && !title) { raw = null; $('size').textContent = '목록을 써 주세요.'; return; }
+    const text = (title ? title + '\n' : '') + body.replace(/\n$/, '');
+    h = layoutText(x, c, text, +$('listSize').value, false, false);
+    fs = false;
   } else {
     let text = $('text').value; if ($('stamp').checked) text += '\n' + new Date().toLocaleString('ko-KR');
     if (!text.trim()) { raw = null; $('size').textContent = '글을 써 주세요.'; return; }
-    const size = +$('fsize').value, font = ($('bold').checked ? 'bold ' : '') + size + 'px "Malgun Gothic","Noto Sans KR",sans-serif';
-    x.font = font; const lines = [];
-    for (const para of text.split('\n')) {
-      let cur = '';
-      for (const ch of para) { if (x.measureText(cur + ch).width > W - 8 && cur) { lines.push(cur); cur = ch; } else cur += ch; }
-      lines.push(cur);
-    }
-    const lh = Math.round(size * 1.3); h = lines.length * lh + 10;
-    c.width = W; c.height = h; x.fillStyle = '#fff'; x.fillRect(0, 0, W, h); x.fillStyle = '#000'; x.font = font; x.textBaseline = 'top';
-    lines.forEach((l, i) => { const lw = x.measureText(l).width; x.fillText(l, $('center').checked ? (W - lw) / 2 : 4, 5 + i * lh); });
+    h = layoutText(x, c, text, +$('fsize').value, $('bold').checked, $('center').checked);
     fs = false;
   }
   const d = x.getImageData(0, 0, W, h).data, add = mode === 'pic' ? +$('bright').value : 0;
@@ -285,10 +313,15 @@ function loadFile(f) {
   im.src = u;
 }
 
-$('tabText').onclick = () => { mode = 'text'; $('tabText').className = 'on'; $('tabPic').className = ''; $('paneText').classList.remove('hidden'); $('panePic').classList.add('hidden'); render(); };
-$('tabPic').onclick = () => { mode = 'pic'; $('tabPic').className = 'on'; $('tabText').className = ''; $('panePic').classList.remove('hidden'); $('paneText').classList.add('hidden'); render(); };
-['text', 'bold', 'center', 'stamp', 'bright', 'rotate', 'dither'].forEach(id => $(id).addEventListener('input', render));
+const TABS = [['tabText', 'text', 'paneText'], ['tabList', 'list', 'paneList'], ['tabPic', 'pic', 'panePic']];
+TABS.forEach(([btn, m, pane]) => $(btn).onclick = () => {
+  mode = m;
+  TABS.forEach(([b, , p]) => { $(b).className = b === btn ? 'on' : ''; $(p).classList.toggle('hidden', p !== pane); });
+  render();
+});
+['text', 'bold', 'center', 'stamp', 'bright', 'rotate', 'dither', 'listTitle', 'listText', 'listBox', 'listNum'].forEach(id => $(id).addEventListener('input', render));
 $('fsize').addEventListener('input', () => { $('fsizeV').textContent = $('fsize').value; render(); });
+$('listSize').addEventListener('input', () => { $('listSizeV').textContent = $('listSize').value; render(); });
 $('pickBtn').onclick = () => $('pick').click(); $('camBtn').onclick = () => $('cam').click();
 $('pick').onchange = e => loadFile(e.target.files[0]); $('cam').onchange = e => loadFile(e.target.files[0]);
 
