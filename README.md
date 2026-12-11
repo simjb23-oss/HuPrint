@@ -1,6 +1,8 @@
 <p align="center"><img src="pc/icon/huprint.png" width="96"></p>
 
-# 휴프린트 (HuPrint)
+# 휴프린트 미니 (HuPrint Mini) — 블루투스 열전사 미니 프린터용
+
+> 회사 프린터를 연결하는 「휴프린트」(HuPrinter)와는 다른 프로그램입니다.
 
 유다오(有道) 미니 프린터(有道打印机 · 咕咕机 계열 BLE 열전사 프린터)를 **중국 앱 로그인 없이** 블루투스로 바로 인쇄합니다.
 
