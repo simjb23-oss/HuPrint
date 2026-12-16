@@ -1,4 +1,4 @@
-// 有道(유다오) 口袋 프린터 · 咕咕机(Memobird) BLE 프린터 신호.
+﻿// 有道(유다오) 口袋 프린터 · 咕咕机(Memobird) BLE 프린터 신호.
 // 신호 정리는 공개 자료 lanyangyin/memobird-pocket-printer (MIT, 有道打印机 3.2.9 분석)를 따랐다.
 //   프레임: AA | LEN(2B LE) | CMD | TLV... | SUM,  SUM = (0x56 - Σ(LEN,CMD,TLV)) & 0xFF
 //   TLV   : TAG | LEN(2B LE) | VALUE
@@ -10,7 +10,15 @@ using System.Text;
 
 public static class Proto
 {
-    public const int Width = 384;            // 인쇄 폭(점). 203dpi = 8점/mm, 폭 48mm
+    public static int Width = 384;           // 인쇄 폭(점). 작은 기종 203dpi = 8점/mm, 폭 48mm · G4 같은 HD 기종은 576점(300dpi)
+    public static double DotsPerMm { get { return Width >= 576 ? 11.8 : 8.0; } }
+    // 기종 이름으로 폭을 정한다(memobird-offline README 의 기종표: G4 · G4HD · G5SE · YD G4 · TeenHD · Toaster 는 576점)
+    public static int WidthFor(string name)
+    {
+        string n = (name ?? "").ToUpperInvariant();
+        foreach (string k in new[] { "G4", "G5", "TEENHD", "TOASTER" }) if (n.Contains(k)) return 576;
+        return 384;
+    }
     public const int MaxRowsPerJob = 1200;   // 한 번에 보낼 최대 줄 수(넘으면 나눠 보낸다)
     public const int BmpChunk = 1024;
     public const int Preheat = 2048;

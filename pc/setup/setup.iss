@@ -1,6 +1,6 @@
 ; 휴프린트 미니 설치 마법사 (Inno Setup 6) — ISCC setup.iss   (한국어 · English · 中文)
 ; 유다오 블루투스 미니 프린터 PC판. 회사 프린터용 휴프린트(HuPrinter)와 다른 프로그램이다.
-#define Ver "1.0"
+#define Ver "1.0.1"
 
 [Setup]
 AppId={{5E2C7A41-8B3D-4F6A-9C1E-7D4B2A9F0C63}
